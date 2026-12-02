@@ -1303,6 +1303,10 @@ test('should save session if existing, modified, rolling false, and cookie.expir
 test('Custom options', async t => {
   t.plan(6)
 
+  // Freeze Date so the plugin and the assertions below see the same "now".
+  const now = Date.now()
+  t.mock.timers.enable({ apis: ['Date'], now })
+
   const fastify = Fastify()
   fastify.register(fastifyCookie)
   fastify.register(fastifySession, {
@@ -1341,7 +1345,7 @@ test('Custom options', async t => {
     t.assert.strictEqual(response.statusCode, 200)
     t.assert.ok(response.headers['set-cookie'])
     const { expires } = response.cookies[0]
-    t.assert.strictEqual(expires.toUTCString(), new Date(Date.now() + 1000 * 60 * 60).toUTCString())
+    t.assert.strictEqual(expires.toUTCString(), new Date(now + 1000 * 60 * 60).toUTCString())
 
     fastify.inject({
       method: 'GET',
@@ -1403,6 +1407,10 @@ test('session.options should not leak cookie overrides to new sessions', async t
 test('Override global options', async t => {
   t.plan(11)
 
+  // Freeze Date so the plugin and the assertions below see the same "now".
+  const now = Date.now()
+  t.mock.timers.enable({ apis: ['Date'], now })
+
   const fastify = Fastify()
   await fastify.register(fastifyCookie)
   await fastify.register(fastifySession, {
@@ -1444,7 +1452,7 @@ test('Override global options', async t => {
   t.assert.strictEqual(response.statusCode, 200)
   t.assert.ok(response.headers['set-cookie'])
   let cookie = response.cookies[0]
-  t.assert.strictEqual(cookie.expires.toUTCString(), new Date(Date.now() + 1000 * 60 * 60).toUTCString())
+  t.assert.strictEqual(cookie.expires.toUTCString(), new Date(now + 1000 * 60 * 60).toUTCString())
   t.assert.strictEqual(cookie.path, '/')
 
   response = await fastify.inject({
@@ -1459,12 +1467,16 @@ test('Override global options', async t => {
   t.assert.deepStrictEqual(JSON.parse(response.payload), { some: 'data' })
   t.assert.ok(response.headers['set-cookie'])
   cookie = response.cookies[0]
-  t.assert.strictEqual(cookie.expires.toUTCString(), new Date(Date.now() + 1000 * 60 * 60).toUTCString())
+  t.assert.strictEqual(cookie.expires.toUTCString(), new Date(now + 1000 * 60 * 60).toUTCString())
   t.assert.strictEqual(cookie.path, '/')
 })
 
 test('Override global options with regenerate', async t => {
   t.plan(11)
+
+  // Freeze Date so the plugin and the assertions below see the same "now".
+  const now = Date.now()
+  t.mock.timers.enable({ apis: ['Date'], now })
 
   const fastify = Fastify()
   fastify.register(fastifyCookie)
@@ -1509,7 +1521,7 @@ test('Override global options with regenerate', async t => {
   t.assert.strictEqual(response.statusCode, 200)
   t.assert.ok(response.headers['set-cookie'])
   let cookie = response.cookies[0]
-  t.assert.strictEqual(cookie.expires.toUTCString(), new Date(Date.now() + 1000 * 60 * 60).toUTCString())
+  t.assert.strictEqual(cookie.expires.toUTCString(), new Date(now + 1000 * 60 * 60).toUTCString())
   t.assert.strictEqual(cookie.path, '/')
 
   response = await fastify.inject({
@@ -1525,6 +1537,6 @@ test('Override global options with regenerate', async t => {
   t.assert.deepStrictEqual(JSON.parse(response.payload), { some: 'data' })
   t.assert.ok(response.headers['set-cookie'])
   cookie = response.cookies[0]
-  t.assert.strictEqual(cookie.expires.toUTCString(), new Date(Date.now() + 1000 * 60 * 60).toUTCString())
+  t.assert.strictEqual(cookie.expires.toUTCString(), new Date(now + 1000 * 60 * 60).toUTCString())
   t.assert.strictEqual(cookie.path, '/')
 })
