@@ -6,6 +6,7 @@ const fastifyCookie = require('@fastify/cookie')
 const fastifySession = require('..')
 const fastifyPlugin = require('fastify-plugin')
 const Cookie = require('../lib/cookie')
+const TestStore = require('./TestStore')
 const { DEFAULT_OPTIONS, DEFAULT_COOKIE, DEFAULT_SECRET, SIGNED_COOKIE_VALUE_PATTERN, buildFastify, DEFAULT_SESSION_ID } = require('./util')
 
 test('should set session cookie', async (t) => {
@@ -470,6 +471,85 @@ test('should set session secure cookie secureAuto x-forwarded-proto header', asy
   t.assert.strictEqual(response.statusCode, 200)
   const pattern = String.raw`sessionId=${SIGNED_COOKIE_VALUE_PATTERN}; Path=\/; HttpOnly; Secure`
   t.assert.strictEqual(new RegExp(pattern).test(response.headers['set-cookie']), true)
+})
+
+test('should set Secure on the regenerated session cookie when secure is auto and the session started over HTTP', async (t) => {
+  t.plan(4)
+  const fastify = Fastify({ trustProxy: true })
+  await fastify.register(fastifyCookie)
+  await fastify.register(fastifySession, {
+    store: new TestStore(),
+    secret: DEFAULT_SECRET,
+    cookie: { secure: 'auto' }
+  })
+  fastify.get('/', (request, reply) => {
+    request.session.test = {}
+    reply.send(200)
+  })
+  fastify.post('/login', async (request, reply) => {
+    await request.session.regenerate()
+    request.session.user = 'alice'
+    reply.send(200)
+  })
+  await fastify.listen({ port: 0 })
+  t.after(() => { fastify.close() })
+
+  const first = await fastify.inject({
+    url: '/',
+    headers: { 'x-forwarded-proto': 'http' }
+  })
+  t.assert.strictEqual(first.statusCode, 200)
+  t.assert.strictEqual(/;\s*Secure/i.test(first.headers['set-cookie']), false)
+
+  const login = await fastify.inject({
+    method: 'POST',
+    url: '/login',
+    headers: {
+      'x-forwarded-proto': 'https',
+      cookie: first.headers['set-cookie'].split(';')[0]
+    }
+  })
+  t.assert.strictEqual(login.statusCode, 200)
+  t.assert.strictEqual(/;\s*Secure/i.test(login.headers['set-cookie']), true, login.headers['set-cookie'])
+})
+
+test('should not set Secure on the regenerated session cookie when secure is false', async (t) => {
+  t.plan(3)
+  const fastify = Fastify({ trustProxy: true })
+  await fastify.register(fastifyCookie)
+  await fastify.register(fastifySession, {
+    store: new TestStore(),
+    secret: DEFAULT_SECRET,
+    cookie: { secure: false }
+  })
+  fastify.get('/', (request, reply) => {
+    request.session.test = {}
+    reply.send(200)
+  })
+  fastify.post('/login', async (request, reply) => {
+    await request.session.regenerate()
+    request.session.user = 'alice'
+    reply.send(200)
+  })
+  await fastify.listen({ port: 0 })
+  t.after(() => { fastify.close() })
+
+  const first = await fastify.inject({
+    url: '/',
+    headers: { 'x-forwarded-proto': 'http' }
+  })
+  t.assert.strictEqual(first.statusCode, 200)
+
+  const login = await fastify.inject({
+    method: 'POST',
+    url: '/login',
+    headers: {
+      'x-forwarded-proto': 'https',
+      cookie: first.headers['set-cookie'].split(';')[0]
+    }
+  })
+  t.assert.strictEqual(login.statusCode, 200)
+  t.assert.strictEqual(/;\s*Secure/i.test(login.headers['set-cookie']), false, login.headers['set-cookie'])
 })
 
 test('should set session partitioned cookie secure http encrypted', async (t) => {
