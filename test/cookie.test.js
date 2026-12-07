@@ -499,8 +499,32 @@ test('should set session partitioned cookie secure http encrypted', async (t) =>
   t.assert.strictEqual(new RegExp(pattern).test(response.headers['set-cookie']), true)
 })
 
+test('should set session cookie with priority', async (t) => {
+  t.plan(2)
+  const options = {
+    secret: DEFAULT_SECRET,
+    cookie: { priority: 'high', secure: false }
+  }
+  const fastify = await buildFastify((request, reply) => {
+    request.session.test = {}
+    reply.send(200)
+  }, options)
+  t.after(() => { fastify.close() })
+
+  const response = await fastify.inject({
+    url: '/'
+  })
+
+  t.assert.strictEqual(response.statusCode, 200)
+  const pattern = String.raw`sessionId=${SIGNED_COOKIE_VALUE_PATTERN}; Path=\/; HttpOnly; Priority=High`
+  t.assert.strictEqual(new RegExp(pattern).test(response.headers['set-cookie']), true)
+})
+
 test('should use maxAge instead of expires in session if both are set in options.cookie', async (t) => {
   t.plan(3)
+  // Freeze Date so the plugin and the assertions below see the same "now".
+  const now = Date.now()
+  t.mock.timers.enable({ apis: ['Date'], now })
   const expires = new Date(34214461000) // 1971-02-01T00:01:01.000Z
   const options = {
     secret: DEFAULT_SECRET,
@@ -508,7 +532,7 @@ test('should use maxAge instead of expires in session if both are set in options
   }
   const fastify = await buildFastify((request, reply) => {
     request.session.test = {}
-    reply.code(200).send(Date.now().toString())
+    reply.code(200).send()
   }, options)
   t.after(() => { fastify.close() })
 
@@ -517,13 +541,12 @@ test('should use maxAge instead of expires in session if both are set in options
     headers: { 'x-forwarded-proto': 'https' }
   })
 
-  const dateFromBody = new Date(Number(response.body))
   t.assert.strictEqual(response.statusCode, 200)
-  // Expires attribute should be determined by options.maxAge -> Date.now() + 1000 and should have the same year from response.body,
+  // Expires attribute should be determined by options.maxAge -> now + 1000,
   // and not determined by options.expires and should not have the year of 1971
   const pattern1 = String.raw`sessionId=${SIGNED_COOKIE_VALUE_PATTERN}; Path=\/; Expires=\w+, \d+ \w+ 1971 \d{2}:\d{2}:\d{2} GMT; HttpOnly; Secure/`
   t.assert.strictEqual(new RegExp(pattern1).exec(response.headers['set-cookie']), null)
-  const pattern2 = String.raw`sessionId=${SIGNED_COOKIE_VALUE_PATTERN}; Path=\/; Expires=\w+, \d+ \w+ ${dateFromBody.getFullYear()} \d{2}:\d{2}:\d{2} GMT; HttpOnly; Secure`
+  const pattern2 = String.raw`sessionId=${SIGNED_COOKIE_VALUE_PATTERN}; Path=\/; Expires=${new Date(now + 1000).toUTCString()}; HttpOnly; Secure`
   t.assert.strictEqual(new RegExp(pattern2).test(response.headers['set-cookie']), true)
 })
 
