@@ -1540,3 +1540,153 @@ test('Override global options with regenerate', async t => {
   t.assert.strictEqual(cookie.expires.toUTCString(), new Date(now + 1000 * 60 * 60).toUTCString())
   t.assert.strictEqual(cookie.path, '/')
 })
+
+test('restoring a session over HTTPS sets Secure when secure is auto and the session was created over HTTP', async t => {
+  t.plan(3)
+
+  const fastify = Fastify({ trustProxy: true })
+  fastify.register(fastifyCookie)
+  fastify.register(fastifySession, {
+    ...DEFAULT_OPTIONS,
+    cookie: { secure: 'auto' }
+  })
+  fastify.get('/', (request, reply) => {
+    request.session.set('visits', 1)
+    reply.send(200)
+  })
+  fastify.get('/plain', (request, reply) => {
+    reply.send(200)
+  })
+
+  t.after(() => fastify.close())
+
+  // The session is first created over HTTP, so `secure: 'auto'` resolves to false.
+  let response = await fastify.inject({
+    method: 'GET',
+    url: '/',
+    headers: { 'x-forwarded-proto': 'http' }
+  })
+  const cookie = response.headers['set-cookie'].split(';')[0]
+  t.assert.doesNotMatch(response.headers['set-cookie'], /; Secure/)
+
+  // A later HTTPS request restores the session without regenerate(); the cookie
+  // must be re-resolved to `Secure` rather than reusing the value resolved over HTTP.
+  response = await fastify.inject({
+    method: 'GET',
+    url: '/plain',
+    headers: { 'x-forwarded-proto': 'https', cookie }
+  })
+  t.assert.match(response.headers['set-cookie'], /; HttpOnly; Secure/)
+  t.assert.doesNotMatch(response.headers['set-cookie'], /SameSite=Lax/)
+})
+
+test('restoring a session keeps a per-session sameSite set with options() when secure is auto', async t => {
+  t.plan(2)
+
+  const fastify = Fastify({ trustProxy: true })
+  fastify.register(fastifyCookie)
+  fastify.register(fastifySession, {
+    ...DEFAULT_OPTIONS,
+    cookie: { secure: 'auto' }
+  })
+  fastify.get('/', (request, reply) => {
+    request.session.options({ sameSite: 'strict' })
+    request.session.set('visits', 1)
+    reply.send(200)
+  })
+  fastify.get('/plain', (request, reply) => {
+    reply.send(200)
+  })
+
+  t.after(() => fastify.close())
+
+  let response = await fastify.inject({
+    method: 'GET',
+    url: '/',
+    headers: { 'x-forwarded-proto': 'https' }
+  })
+  const cookie = response.headers['set-cookie'].split(';')[0]
+  t.assert.match(response.headers['set-cookie'], /SameSite=Strict/)
+
+  // The per-session override must survive a plain restore over HTTPS.
+  response = await fastify.inject({
+    method: 'GET',
+    url: '/plain',
+    headers: { 'x-forwarded-proto': 'https', cookie }
+  })
+  t.assert.match(response.headers['set-cookie'], /; Secure; SameSite=Strict/)
+})
+
+test('restoring a session keeps a per-session sameSite set on request.session.cookie when secure is auto', async t => {
+  t.plan(2)
+
+  const fastify = Fastify({ trustProxy: true })
+  fastify.register(fastifyCookie)
+  fastify.register(fastifySession, {
+    ...DEFAULT_OPTIONS,
+    cookie: { secure: 'auto' }
+  })
+  fastify.get('/', (request, reply) => {
+    request.session.cookie.sameSite = 'strict'
+    request.session.set('visits', 1)
+    reply.send(200)
+  })
+  fastify.get('/plain', (request, reply) => {
+    reply.send(200)
+  })
+
+  t.after(() => fastify.close())
+
+  let response = await fastify.inject({
+    method: 'GET',
+    url: '/',
+    headers: { 'x-forwarded-proto': 'https' }
+  })
+  const cookie = response.headers['set-cookie'].split(';')[0]
+  t.assert.match(response.headers['set-cookie'], /SameSite=Strict/)
+
+  response = await fastify.inject({
+    method: 'GET',
+    url: '/plain',
+    headers: { 'x-forwarded-proto': 'https', cookie }
+  })
+  t.assert.match(response.headers['set-cookie'], /; Secure; SameSite=Strict/)
+})
+
+test('restoring a session keeps a per-session secure: true set with options() when secure is auto', async t => {
+  t.plan(2)
+
+  const fastify = Fastify({ trustProxy: true })
+  fastify.register(fastifyCookie)
+  fastify.register(fastifySession, {
+    ...DEFAULT_OPTIONS,
+    cookie: { secure: 'auto' }
+  })
+  fastify.get('/', (request, reply) => {
+    request.session.options({ secure: true })
+    request.session.set('visits', 1)
+    reply.send(200)
+  })
+  fastify.get('/plain', (request, reply) => {
+    reply.send(200)
+  })
+
+  t.after(() => fastify.close())
+
+  let response = await fastify.inject({
+    method: 'GET',
+    url: '/',
+    headers: { 'x-forwarded-proto': 'https' }
+  })
+  const cookie = response.headers['set-cookie'].split(';')[0]
+  t.assert.match(response.headers['set-cookie'], /; Secure/)
+
+  // The session pinned `secure: true`, so a later HTTP request must not
+  // re-issue the cookie without `Secure`.
+  response = await fastify.inject({
+    method: 'GET',
+    url: '/plain',
+    headers: { 'x-forwarded-proto': 'http', cookie }
+  })
+  t.assert.strictEqual(response.headers['set-cookie'], undefined)
+})
