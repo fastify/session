@@ -145,7 +145,7 @@ Updates default options for setCookie inside a route.
 fastify.post('/', (request, reply) => {
   request.session.set('data', request.body)
   // .options takes any parameter that you can pass to setCookie
-  request.session.options({ maxAge: 60 * 60 }); // 3600 seconds => maxAge is always passed in seconds
+  request.session.options({ maxAge: 60 * 60 * 1000 }); // 1 hour => maxAge is always passed in milliseconds
   reply.send('hello world')
 })
 ```
@@ -202,7 +202,7 @@ fastify.decryptSession(sessionId, request, () => {
 })
 
 // or decrypt with custom cookie options:
-fastify.decryptSession(sessionId, request, { maxAge: 86400 }, () => {
+fastify.decryptSession(sessionId, request, { maxAge: 86400000 }, () => {
   // ...
 })
 ```
