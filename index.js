@@ -286,7 +286,7 @@ function fastifySession (fastify, options, next) {
 }
 
 module.exports = fp(fastifySession, {
-  fastify: '5.x',
+  fastify: '6.x',
   name: '@fastify/session',
   dependencies: [
     '@fastify/cookie'
