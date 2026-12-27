@@ -220,6 +220,9 @@ function fastifySession (fastify, options, next) {
       if (options.secret.length === 0) {
         return new Error('at least one secret is required')
       }
+      if (options.secret.some((secret) => secret?.length === 0)) {
+        return new Error('secrets in the array must not be empty')
+      }
     } else if (!(options.secret && typeof options.secret.sign === 'function' && typeof options.secret.unsign === 'function')) {
       return new Error('the secret option is required, and must be a String, Array of Strings, or a signer object with .sign and .unsign methods')
     }

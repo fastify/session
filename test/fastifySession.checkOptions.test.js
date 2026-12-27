@@ -92,6 +92,26 @@ test('fastifySession.checkOptions: register should fail if no secret is present 
   )
 })
 
+test('fastifySession.checkOptions: register should fail if any secret in the array is empty', async t => {
+  const secret = crypto.randomBytes(16).toString('hex')
+  const secrets = [[''], ['', secret], [secret, ''], [Buffer.alloc(0)]]
+  t.plan(secrets.length * 2)
+
+  for (const secret of secrets) {
+    const fastify = Fastify()
+
+    fastify.register(fastifyCookie)
+    fastify.register(fastifySession, { secret })
+    await t.assert.rejects(
+      fastify.ready(),
+      (err) => {
+        t.assert.strictEqual(err.message, 'secrets in the array must not be empty')
+        return true
+      }
+    )
+  }
+})
+
 test('fastifySession.checkOptions: register should fail if store.compareAndSet is missing', async t => {
   t.plan(2)
   const fastify = Fastify()
