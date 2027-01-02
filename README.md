@@ -52,7 +52,9 @@ app.addHook('preHandler', (request, reply, next) => {
 The session plugin accepts the following options. It decorates the request with the `sessionStore` and a `session` object. The session data is stored server-side using the configured session store.
 #### options
 ##### secret (required)
-The secret used to sign the cookie. Must be an array of strings or a string with a length of 32 or greater or a custom signer.
+The secret used to sign the cookie. Must be a string with a length of 32 or greater, an array of non-empty strings, or a custom signer.
+
+The minimum length is not enforced for the secrets in an array, but each of them should also be a random value with a length of 32 or greater. Any secret in the array can be used to forge a signed cookie if it can be guessed.
 
 If an array, the first secret is used to sign new cookies and is the first to be checked for incoming cookies.
 Further secrets in the array are used to check incoming cookies in the order specified.
