@@ -1,6 +1,5 @@
 'use strict'
 
-const { RedisStore } = require('connect-redis')
 const Fastify = require('fastify')
 const { createClient } = require('redis')
 const fileStoreFactory = require('session-file-store')
@@ -8,21 +7,14 @@ const { isMainThread } = require('node:worker_threads')
 
 const fastifySession = require('..')
 const fastifyCookie = require('@fastify/cookie')
+const { createAtomicRedisStore } = require('../examples/atomicRedisStore')
 
 let redisClient
-let redisClientConnecting
 
-function createServer (sessionPlugin, cookiePlugin, storeType) {
+function createServer (sessionPlugin, cookiePlugin, storeType, store) {
   let requestCounter = 0
-  let store
 
-  if (storeType === 'redis') {
-    if (!redisClient) {
-      redisClient = createClient()
-      redisClientConnecting = redisClient.connect()
-    }
-    store = new RedisStore({ client: redisClient })
-  } else if (storeType === 'file') {
+  if (storeType === 'file') {
     const FileStore = fileStoreFactory(sessionPlugin)
     store = new FileStore({})
   }
@@ -53,15 +45,10 @@ function createServer (sessionPlugin, cookiePlugin, storeType) {
   return fastify
 }
 
-function testFunction (sessionPlugin, cookiePlugin, storeType) {
-  const server = createServer(sessionPlugin, cookiePlugin, storeType)
+function testFunction (sessionPlugin, cookiePlugin, storeType, store) {
+  const server = createServer(sessionPlugin, cookiePlugin, storeType, store)
 
   return async function () {
-    if (redisClientConnecting) {
-      await redisClientConnecting
-      redisClientConnecting = null
-    }
-
     const { headers } = await server.inject('/')
     const setCookieHeader = headers['set-cookie']
 
@@ -81,12 +68,16 @@ function testFunction (sessionPlugin, cookiePlugin, storeType) {
 async function main () {
   const { default: cronometro } = await import('cronometro')
 
+  redisClient = createClient()
+  await redisClient.connect()
+  const redisStore = await createAtomicRedisStore({ client: redisClient })
+
   return cronometro(
     {
       memory: testFunction(fastifySession, fastifyCookie),
       file: testFunction(fastifySession, fastifyCookie, 'file'),
       redis: {
-        test: testFunction(fastifySession, fastifyCookie, 'redis'),
+        test: testFunction(fastifySession, fastifyCookie, 'redis', redisStore),
         async after () {
           return redisClient.disconnect()
         }
